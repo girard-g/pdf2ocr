@@ -1,0 +1,7 @@
+/target
+.env
+**/*.rs.bk
+*.pdb
+*.md
+*.so
+.claude/

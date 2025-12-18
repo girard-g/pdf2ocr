@@ -1,0 +1,40 @@
+services:
+  pdf2png-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: pdf2png-api:latest
+    container_name: pdf2png-api
+    ports:
+      - "3000:3000"
+    environment:
+      # Override with your own values or use .env file
+      - API_KEY=${API_KEY}
+      - BIND_ADDRESS=0.0.0.0  # Must be 0.0.0.0 in container to accept external connections
+      - PORT=${PORT:-3000}
+      - LOG_LEVEL=${LOG_LEVEL:-info}
+      - MAX_FILE_SIZE_MB=${MAX_FILE_SIZE_MB:-10}
+      - MAX_PAGES=${MAX_PAGES:-60}
+      - OUTPUT_WIDTH=${OUTPUT_WIDTH:-2000}
+      - OUTPUT_HEIGHT=${OUTPUT_HEIGHT:-2000}
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 2G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3000/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    networks:
+      - pdf2png-network
+
+networks:
+  pdf2png-network:
+    driver: bridge

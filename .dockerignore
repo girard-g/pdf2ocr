@@ -1,0 +1,39 @@
+# Rust build artifacts
+target/
+
+# Git and version control
+.git/
+.gitignore
+
+# Environment and secrets
+.env
+*.env.local
+
+# IDE and editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Test files
+*.pdf
+output/
+
+# Logs
+*.log
+
+# Documentation (not needed in runtime)
+README.md
+CLAUDE.md
+
+# CI/CD files
+.github/
+
+# Docker files
+Dockerfile
+docker-compose.yml
+.dockerignore
+
+
