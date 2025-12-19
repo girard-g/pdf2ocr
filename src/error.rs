@@ -47,6 +47,24 @@ pub enum ApiError {
 
     #[error("Invalid parameter: {0}")]
     InvalidParameter(String),
+
+    #[error("Invalid input: {0}")]
+    InvalidInput(String),
+
+    #[error("Ollama service unavailable: {0}")]
+    OllamaUnavailable(String),
+
+    #[error("Ollama request timeout")]
+    OllamaTimeout,
+
+    #[error("Ollama model not found: {0}")]
+    OllamaModelNotFound(String),
+
+    #[error("Ollama processing failed: {0}")]
+    OllamaProcessingError(String),
+
+    #[error("Invalid OCR parameters: {0}")]
+    InvalidOcrParams(String),
 }
 
 impl ApiError {
@@ -62,11 +80,15 @@ impl ApiError {
             ApiError::FileTooLarge(_) | ApiError::TooManyPages(_) => {
                 StatusCode::PAYLOAD_TOO_LARGE
             }
-            ApiError::InvalidFileType | ApiError::MissingFile | ApiError::InvalidParameter(_) => {
+            ApiError::InvalidFileType | ApiError::MissingFile | ApiError::InvalidParameter(_) | ApiError::InvalidInput(_) => {
                 StatusCode::BAD_REQUEST
             }
             ApiError::PasswordProtected => StatusCode::UNPROCESSABLE_ENTITY,
             ApiError::PdfProcessing(_) => StatusCode::INTERNAL_SERVER_ERROR,
+            ApiError::OllamaUnavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
+            ApiError::OllamaTimeout => StatusCode::GATEWAY_TIMEOUT,
+            ApiError::OllamaModelNotFound(_) | ApiError::InvalidOcrParams(_) => StatusCode::BAD_REQUEST,
+            ApiError::OllamaProcessingError(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
 
@@ -94,8 +116,15 @@ impl ApiError {
             }
             ApiError::MissingFile => "Missing file in upload".to_string(),
             ApiError::InvalidParameter(msg) => msg.clone(),
+            ApiError::InvalidInput(msg) => msg.clone(),
+            ApiError::OllamaUnavailable(_) => "OCR service unavailable".to_string(),
+            ApiError::OllamaTimeout => "OCR request timeout".to_string(),
+            ApiError::OllamaModelNotFound(model) => {
+                format!("Vision model '{}' not found", model)
+            }
+            ApiError::InvalidOcrParams(msg) => msg.clone(),
             // Don't expose internal error details to clients
-            ApiError::Configuration(_) | ApiError::Internal(_) | ApiError::PdfProcessing(_) => {
+            ApiError::Configuration(_) | ApiError::Internal(_) | ApiError::PdfProcessing(_) | ApiError::OllamaProcessingError(_) => {
                 "Internal server error".to_string()
             }
         }
@@ -133,5 +162,25 @@ pub type ApiResult<T> = Result<T, ApiError>;
 impl From<axum::extract::multipart::MultipartError> for ApiError {
     fn from(err: axum::extract::multipart::MultipartError) -> Self {
         ApiError::InvalidHeader(format!("Multipart error: {}", err))
+    }
+}
+
+/// Convert reqwest errors to ApiError
+impl From<reqwest::Error> for ApiError {
+    fn from(err: reqwest::Error) -> Self {
+        if err.is_timeout() {
+            ApiError::OllamaTimeout
+        } else if err.is_connect() {
+            ApiError::OllamaUnavailable(format!("Connection failed: {}", err))
+        } else if err.is_status() {
+            match err.status() {
+                Some(status) if status == StatusCode::NOT_FOUND => {
+                    ApiError::OllamaModelNotFound("Model not found".to_string())
+                }
+                _ => ApiError::OllamaProcessingError(format!("HTTP error: {}", err))
+            }
+        } else {
+            ApiError::OllamaProcessingError(format!("Request failed: {}", err))
+        }
     }
 }

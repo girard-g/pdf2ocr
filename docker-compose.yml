@@ -17,6 +17,17 @@ services:
       - MAX_PAGES=${MAX_PAGES:-60}
       - OUTPUT_WIDTH=${OUTPUT_WIDTH:-2000}
       - OUTPUT_HEIGHT=${OUTPUT_HEIGHT:-2000}
+      # Ollama Integration
+      - OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      - OLLAMA_DEFAULT_MODEL=${OLLAMA_DEFAULT_MODEL:-llama3.2-vision}
+      - OLLAMA_TIMEOUT_SECS=${OLLAMA_TIMEOUT_SECS:-60}
+      - OLLAMA_DEFAULT_PROMPT=${OLLAMA_DEFAULT_PROMPT:-Extract all text from this document image. Preserve formatting and structure. Output in markdown format.}
+      - OCR_DEFAULT_FORMAT=${OCR_DEFAULT_FORMAT:-jpeg}
+      - OCR_DEFAULT_QUALITY=${OCR_DEFAULT_QUALITY:-85}
+      - OCR_DEFAULT_MAX_DIMENSION=${OCR_DEFAULT_MAX_DIMENSION:-1024}
+    extra_hosts:
+      # Enable host.docker.internal for Linux
+      - "host.docker.internal:host-gateway"
     restart: unless-stopped
     deploy:
       resources:

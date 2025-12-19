@@ -39,6 +39,36 @@ pub struct Config {
 
     /// Default maximum dimension for auto-downscaling (0 = no limit)
     pub default_max_dimension: u32,
+
+    /// Ollama base URL
+    pub ollama_base_url: String,
+
+    /// Default Ollama vision model
+    pub ollama_default_model: String,
+
+    /// Ollama request timeout in seconds
+    pub ollama_timeout_secs: u64,
+
+    /// Default Ollama OCR prompt
+    pub ollama_default_prompt: String,
+
+    /// OCR default format (separate from pdf2png default)
+    pub ocr_default_format: String,
+
+    /// OCR default quality (separate from pdf2png default)
+    pub ocr_default_quality: u8,
+
+    /// OCR default max dimension (separate from pdf2png default)
+    pub ocr_default_max_dimension: u32,
+}
+
+/// Ollama-specific configuration
+#[derive(Debug, Clone)]
+pub struct OllamaConfig {
+    pub base_url: String,
+    pub default_model: String,
+    pub timeout_secs: u64,
+    pub default_prompt: String,
 }
 
 impl Config {
@@ -128,6 +158,49 @@ impl Config {
             ));
         }
 
+        // Ollama configuration
+        let ollama_base_url = env::var("OLLAMA_BASE_URL")
+            .unwrap_or_else(|_| "http://host.docker.internal:11434".to_string());
+
+        let ollama_default_model = env::var("OLLAMA_DEFAULT_MODEL")
+            .unwrap_or_else(|_| "llama3.2-vision".to_string());
+
+        let ollama_timeout_secs = env::var("OLLAMA_TIMEOUT_SECS")
+            .unwrap_or_else(|_| "60".to_string())
+            .parse::<u64>()
+            .unwrap_or(60);
+
+        let ollama_default_prompt = env::var("OLLAMA_DEFAULT_PROMPT")
+            .unwrap_or_else(|_| "Extract all text from this document image. Preserve formatting, headings, lists, and structure. Output in markdown format.".to_string());
+
+        let ocr_default_format = env::var("OCR_DEFAULT_FORMAT")
+            .unwrap_or_else(|_| "jpeg".to_string())
+            .to_lowercase();
+
+        // Validate OCR format
+        if ocr_default_format != "png" && ocr_default_format != "jpeg" {
+            return Err(ApiError::Configuration(
+                "OCR_DEFAULT_FORMAT must be 'png' or 'jpeg'".to_string(),
+            ));
+        }
+
+        let ocr_default_quality = env::var("OCR_DEFAULT_QUALITY")
+            .unwrap_or_else(|_| "85".to_string())
+            .parse::<u8>()
+            .unwrap_or(85);
+
+        // Validate OCR quality
+        if ocr_default_quality < 1 || ocr_default_quality > 100 {
+            return Err(ApiError::Configuration(
+                "OCR_DEFAULT_QUALITY must be between 1 and 100".to_string(),
+            ));
+        }
+
+        let ocr_default_max_dimension = env::var("OCR_DEFAULT_MAX_DIMENSION")
+            .unwrap_or_else(|_| "1024".to_string())
+            .parse::<u32>()
+            .unwrap_or(1024);
+
         Ok(Config {
             api_key,
             bind_address,
@@ -140,7 +213,24 @@ impl Config {
             default_format,
             default_quality,
             default_max_dimension,
+            ollama_base_url,
+            ollama_default_model,
+            ollama_timeout_secs,
+            ollama_default_prompt,
+            ocr_default_format,
+            ocr_default_quality,
+            ocr_default_max_dimension,
         })
+    }
+
+    /// Create an OllamaConfig from this Config
+    pub fn ollama_config(&self) -> OllamaConfig {
+        OllamaConfig {
+            base_url: self.ollama_base_url.clone(),
+            default_model: self.ollama_default_model.clone(),
+            timeout_secs: self.ollama_timeout_secs,
+            default_prompt: self.ollama_default_prompt.clone(),
+        }
     }
 
     /// Returns the full bind address (IP:port)

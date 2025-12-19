@@ -3,6 +3,7 @@ mod error;
 mod extractors;
 mod handlers;
 mod middleware;
+mod services;
 
 use axum::{
     extract::DefaultBodyLimit,
@@ -11,6 +12,8 @@ use axum::{
     Router,
 };
 use config::Config;
+use handlers::pdf2ocr::AppState;
+use services::OllamaClient;
 use std::{net::SocketAddr, sync::Arc};
 use tower_http::trace::TraceLayer;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
@@ -36,8 +39,24 @@ async fn main() -> anyhow::Result<()> {
     // Wrap config in Arc for sharing across handlers
     let shared_config = Arc::new(config.clone());
 
+    // Initialize Ollama client
+    let ollama_config = config.ollama_config();
+    let ollama_client = Arc::new(OllamaClient::new(&ollama_config)?);
+
+    tracing::info!(
+        ollama_url = ollama_config.base_url,
+        ollama_model = ollama_config.default_model,
+        "Ollama client initialized"
+    );
+
+    // Create application state
+    let app_state = AppState {
+        config: shared_config,
+        ollama_client,
+    };
+
     // Build the application with routes
-    let app = create_router(shared_config);
+    let app = create_router(app_state, config.max_file_size_mb);
 
     // Parse bind address
     let addr: SocketAddr = config
@@ -57,7 +76,7 @@ async fn main() -> anyhow::Result<()> {
 }
 
 /// Create the application router with all routes and middleware
-fn create_router(config: Arc<Config>) -> Router {
+fn create_router(app_state: AppState, max_file_size_mb: usize) -> Router {
     // Public routes (no authentication required)
     let public_routes = Router::new()
         .route("/health", get(handlers::health::health_check));
@@ -66,13 +85,14 @@ fn create_router(config: Arc<Config>) -> Router {
     let protected_routes = Router::new()
         .route("/api/v1/protected", get(handlers::health::protected_route))
         .route("/api/v1/pdf2png", post(handlers::pdf2png::transform_pdf_to_png))
+        .route("/api/v1/pdf2ocr", post(handlers::pdf2ocr::pdf2ocr_handler))
         // Add the auth middleware to all protected routes
         .layer(axum_middleware::from_fn_with_state(
-            config.clone(),
+            app_state.config.clone(),
             middleware::auth::require_api_key,
         ))
         .layer(DefaultBodyLimit::max(
-            (config.max_file_size_mb + 1) * 1024 * 1024  // Add 1MB for multipart overhead
+            (max_file_size_mb + 1) * 1024 * 1024  // Add 1MB for multipart overhead
         ));
 
     // Combine routes and add global middleware
@@ -80,5 +100,5 @@ fn create_router(config: Arc<Config>) -> Router {
         .merge(public_routes)
         .merge(protected_routes)
         .layer(TraceLayer::new_for_http()) // HTTP request tracing
-        .with_state(config)
+        .with_state(app_state)
 }
